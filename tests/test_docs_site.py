@@ -62,15 +62,26 @@ def test_the_changelog_page_starts_at_the_newest_release():
 
 def test_the_site_is_published_only_after_a_release_that_succeeded_or_by_hand():
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert re.search(r'^  workflow_run:\n    workflows: \["release"\]\n    types: \[completed\]$', text, re.M)
-    assert re.search(r"^  workflow_dispatch:$", text, re.M)
-    assert not re.search(r"^  (push|pull_request|schedule):", text, re.M), "the site follows releases only"
-    assert (
-        "if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'"
-        in text
-    ), "a release that failed must not publish its site"
-    # The release's own commit, not whatever main holds when the release finishes.
-    assert "ref: ${{ github.event.workflow_run.head_sha || github.sha }}" in text
+    triggers = re.search(r"^on:\n((?:  .*\n)+)", text, re.M).group(1).split()
+    assert triggers == ["workflow_call:", "workflow_dispatch:"], (
+        f"docs.yml starts on {triggers}: the release calls it, or a person does, and nothing else"
+    )
+    # Code scanning's alert 1: a workflow that follows another run and checks out the commit
+    # that run names publishes code it never chose. Called, it checks out its caller's commit.
+    live = [line for line in text.splitlines() if not line.strip().startswith("#")]
+    assert not [line for line in live if "workflow_run" in line or "ref:" in line], (
+        "docs.yml reads another run's commit"
+    )
+
+
+def test_the_release_calls_the_site_only_after_its_own_job_passed():
+    release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    job = re.search(r"^  docs:\n((?:    .*\n)+)", release, re.M)
+    assert job, "release.yml has no docs job: a release would not publish its site"
+    lines = [line.strip() for line in job.group(1).splitlines()]
+    assert "needs: release" in lines, "the site would publish even when the release failed"
+    assert "uses: ./.github/workflows/docs.yml" in lines
+    assert "pages: write" in lines and "id-token: write" in lines, "the docs job cannot publish to Pages"
 
 
 def test_the_workflow_publishes_the_folder_the_build_writes():

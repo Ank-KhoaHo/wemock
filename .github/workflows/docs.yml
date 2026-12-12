@@ -1,19 +1,17 @@
 name: docs
 
-# Publishes the documentation site, built from guide/, to GitHub Pages. It starts when the
-# release workflow has finished SUCCESSFULLY, not on the tag itself, so the site never
-# describes a version whose release failed. The site then matches what users can install.
+# Publishes the documentation site, built from guide/, to GitHub Pages. The release workflow
+# calls it as its last job, only when the release job succeeded, so the site never describes a
+# version whose release failed. The site then matches what users can install.
 #
-# GitHub Pages must be switched on once, by hand: Settings > Pages > Source > GitHub Actions.
+# It never follows another workflow's run: that would mean checking out a commit another run
+# names, with the right to publish. Called, it checks out the caller's own commit, the release
+# tag. The manual button (workflow_dispatch) is for a fix to the guide alone.
 #
-# workflow_run fires from this file as it stands on the default branch when the release
-# finishes, so it cannot fire for a release made before the file existed. The manual button
-# (workflow_dispatch) is for that first deploy, and for a fix to the guide alone.
+# Pages deploys from `main` and from `v*` tags only (Settings > Environments > github-pages).
 
 on:
-  workflow_run:
-    workflows: ["release"]
-    types: [completed]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -27,7 +25,6 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -35,8 +32,6 @@ jobs:
     steps:
       # Pinned by commit hash, as in every workflow here; tests/test_workflows.py holds it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
